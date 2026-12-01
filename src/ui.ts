@@ -86,3 +86,8 @@ export function download(filename: string, content: string, type: string) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+/** A number typed by a person: accepts "80,5" as well as "80.5" (Swedish keyboards type a comma). */
+export function num(s: string): number {
+  return parseFloat(s.replace(/\s/g, "").replace(",", "."));
+}

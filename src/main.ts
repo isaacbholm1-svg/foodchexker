@@ -56,7 +56,7 @@ import {
   type Settings,
   type Targets,
 } from "./store";
-import { $, download, h, segmented, toast, toggle } from "./ui";
+import { $, download, h, num, segmented, toast, toggle } from "./ui";
 
 const MEALS: MealType[] = ["breakfast", "lunch", "dinner", "snack"];
 const mealLabel = (m: MealType) => mealName(m) || t(m === "snack" ? "snacks" : m);
@@ -97,6 +97,20 @@ function applyTheme() {
   if (settings.theme === "auto") delete root.dataset.theme;
   else root.dataset.theme = settings.theme;
   root.dataset.accent = settings.accent;
+}
+
+// Opening a sheet must not focus its first text field: on iPhone that pops up the keyboard
+// (e.g. the number pad over the barcode camera). Fields that want the keyboard focus themselves.
+for (const d of document.querySelectorAll<HTMLDialogElement>("dialog.sheet")) {
+  const show = d.showModal.bind(d);
+  d.showModal = () => {
+    show();
+    const a = document.activeElement;
+    if ((a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || a instanceof HTMLSelectElement) && d.contains(a)) {
+      a.blur();
+      d.focus({ preventScroll: true });
+    }
+  };
 }
 
 // ======================= navigation =======================
@@ -146,6 +160,8 @@ let lastShown = { date: "", eaten: 0, left: 0, frac: 0, bars: {} as Record<strin
 let pendingMeal: MealType | null = null; // meal chosen with a "+ Add" button
 let waterPop = false;
 let tipOffset = 0;
+let glassPicker = false;
+const GLASS_SIZES = [150, 200, 250, 330, 500];
 
 const SPARKLE_SVG =
   '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M10 2.5c.45 4.1 2.4 6.05 6.5 6.5-4.1.45-6.05 2.4-6.5 6.5-.45-4.1-2.4-6.05-6.5-6.5 4.1-.45 6.05-2.4 6.5-6.5Z"/><path fill="currentColor" d="M18.5 13.5c.25 2.25 1.25 3.25 3.5 3.5-2.25.25-3.25 1.25-3.5 3.5-.25-2.25-1.25-3.25-3.5-3.5 2.25-.25 3.25-1.25 3.5-3.5Z"/></svg>';
@@ -369,7 +385,23 @@ function renderToday() {
           "+",
         ),
       ),
-      h("div", { class: "muted small" }, t("oneGlass", { amount: fmtWater(settings.glassMl, u) })),
+      h(
+        "button",
+        { class: "glass-size-btn muted small", "aria-expanded": String(glassPicker), onclick: () => { glassPicker = !glassPicker; render(); } },
+        `${t("oneGlass", { amount: fmtWater(settings.glassMl, u) })} ✎`,
+      ),
+      glassPicker
+        ? h(
+            "div",
+            { class: "glass-sizes" },
+            segmented(
+              GLASS_SIZES.map((ml) => ({ value: String(ml), label: fmtWater(ml, u) })),
+              String(settings.glassMl),
+              (v) => { settings.glassMl = Number(v); save(); glassPicker = false; render(); },
+              u.water === "ml" ? t("glassMl") : t("glassOz"),
+            ),
+          )
+        : null,
     );
     waterPop = false;
   }
@@ -597,7 +629,7 @@ function openQuickAdd(meal?: MealType) {
   const name = h("input", { type: "text", placeholder: t("quickNamePh"), autocomplete: "off" });
   const kcal = h("input", { type: "number", inputmode: "numeric", placeholder: "0" });
   const grams = (label: string) => {
-    const i = h("input", { type: "number", inputmode: "decimal", placeholder: t("optional") });
+    const i = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", placeholder: t("optional") });
     return { input: i, field: h("label", { class: "field" }, h("span", {}, `${label} (g)`), i) };
   };
   const p = grams(t("protein"));
@@ -622,7 +654,7 @@ function openQuickAdd(meal?: MealType) {
             const shown = Number(kcal.value);
             if (!(shown > 0)) return toast(t("quickNeedKcal"));
             const kc = u.energy === "kJ" ? shown / 4.184 : shown;
-            const g = (i: HTMLInputElement) => Math.max(0, Number(i.value) || 0);
+            const g = (i: HTMLInputElement) => Math.max(0, num(i.value) || 0);
             const title = name.value.trim() || t("quickDefault");
             logNew({ name: title, meal: chosen, items: [{ name: title, portion: t("oneServing"), calories: kc, protein_g: g(p.input), carbs_g: g(c.input), fat_g: g(f.input), fiber_g: 0, sugar_g: 0 }], source: "quick" });
             mini.close();
@@ -1039,7 +1071,7 @@ function openWeightDialog() {
   const u = U();
   const latest = allWeights().at(-1);
   const startKg = latest?.kg ?? settings.profile?.weightKg;
-  const input = h("input", { type: "number", inputmode: "decimal", step: "0.1", value: startKg ? (Math.round(weightValue(startKg, u) * 10) / 10).toString() : "" });
+  const input = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", value: startKg ? (Math.round(weightValue(startKg, u) * 10) / 10).toString() : "" });
   const dateInput = h("input", { type: "date", value: localDate(), max: localDate() });
   const list = h("div", { class: "weight-list" });
   const drawList = () => {
@@ -1071,7 +1103,7 @@ function openWeightDialog() {
         {
           class: "btn primary",
           onclick: () => {
-            const kg = weightToKg(parseFloat(input.value), u);
+            const kg = weightToKg(num(input.value), u);
             if (!(kg >= 10 && kg <= 300)) return toast(t("invalidWeight"));
             logWeight(dateInput.value || localDate(), kg);
             syncWeight();
@@ -1546,7 +1578,7 @@ function renderFeatures(root: HTMLElement) {
               unitRow(
                 U().water === "ml" ? t("glassMl") : t("glassOz"),
                 segmented(
-                  [200, 250, 330, 500].map((ml) => ({ value: String(ml), label: U().water === "ml" ? `${ml}` : `${Math.round(ml / 29.5735)}` })),
+                  GLASS_SIZES.map((ml) => ({ value: String(ml), label: U().water === "ml" ? `${ml}` : `${Math.round(ml / 29.5735)}` })),
                   String(settings.glassMl),
                   (v) => { settings.glassMl = Number(v); save(); },
                   U().water === "ml" ? t("glassMl") : t("glassOz"),

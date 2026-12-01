@@ -1,7 +1,7 @@
 import { LANGUAGES, getLanguage, locale, setLanguage, t, type Lang } from "./i18n";
 import { EXERCISE_EXTRA, GOALS, GOAL_EMOJI, INTENSITIES, KG_PER_LB, MOVEMENTS, exerciseLabel, intensityLabel, migrateActivity, movementDesc, movementLabel, bmi, fmtEnergy, fmtNum, fmtWater, fmtWeight, goalAllowed, goalDesc, goalEta, goalLabel, makePlan, paceOptions, weightToKg, weightValue } from "./nutrition";
 import type { Goal, Intensity, Movement, Profile, Sex, Units } from "./store";
-import { h, hideToast, segmented, toast } from "./ui";
+import { h, hideToast, num, segmented, toast } from "./ui";
 
 export interface OnboardingResult {
   profile: Profile;
@@ -41,8 +41,8 @@ export function runOnboarding(opts: {
     h("label", { class: "field" }, h("span", {}, label), suffix ? h("div", { class: "with-suffix" }, input, h("span", { class: "suffix" }, suffix)) : input);
 
   const numInput = (value: number | undefined, onInput: (v: number) => void, attrs: Record<string, unknown> = {}) => {
-    const el = h("input", { type: "number", inputmode: "decimal", value: value ? String(value) : "", ...attrs });
-    el.addEventListener("input", () => onInput(parseFloat(el.value)));
+    const el = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", value: value ? String(value) : "", ...attrs });
+    el.addEventListener("input", () => onInput(num(el.value)));
     return el;
   };
 

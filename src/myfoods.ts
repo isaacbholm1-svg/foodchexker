@@ -2,7 +2,7 @@
 import { t } from "./i18n";
 import { energyValue } from "./nutrition";
 import { persisted, type Units } from "./store";
-import { h, toast } from "./ui";
+import { h, num, toast } from "./ui";
 
 export interface MyFood {
   id: string;
@@ -25,7 +25,7 @@ export function renderMyFoods(root: HTMLElement, deps: { units: () => Units; log
     const all = store.get();
     const list = query ? all.filter((f) => f.name.toLowerCase().includes(query.toLowerCase())) : all;
     const numIn = (label: string, unit: string) => {
-      const i = h("input", { type: "number", inputmode: "decimal", min: 0, step: "any", placeholder: "0" });
+      const i = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "0" });
       return { i, el: h("label", { class: "field" }, h("span", {}, `${label} (${unit})`), i) };
     };
     let form: HTMLElement | null = null;
@@ -38,11 +38,11 @@ export function renderMyFoods(root: HTMLElement, deps: { units: () => Units; log
       const f = numIn(t("fat"), "g");
       const save = () => {
         const n = name.value.trim();
-        const e = Number(kcal.i.value);
+        const e = num(kcal.i.value);
         if (!n) return name.focus();
         if (!(e >= 0) || kcal.i.value === "") return kcal.i.focus();
         store.set([
-          { id: crypto.randomUUID(), name: n.slice(0, 60), portion: portion.value.trim().slice(0, 40) || t("onePortion"), calories: Math.round(e / energyValue(1, u)), protein_g: Number(p.i.value) || 0, carbs_g: Number(c.i.value) || 0, fat_g: Number(f.i.value) || 0 },
+          { id: crypto.randomUUID(), name: n.slice(0, 60), portion: portion.value.trim().slice(0, 40) || t("onePortion"), calories: Math.round(e / energyValue(1, u)), protein_g: num(p.i.value) || 0, carbs_g: num(c.i.value) || 0, fat_g: num(f.i.value) || 0 },
           ...store.get(),
         ]);
         toast(t("myFoodSaved"));
