@@ -1,0 +1,93 @@
+name: Build iOS test app (.ipa)
+
+# Wraps the web app in a native iOS shell (Capacitor) and builds an UNSIGNED .ipa
+# for personal testing. Install it with a sideloading tool (e.g. Sideloadly or AltStore),
+# which signs it with your own Apple ID. Run it from the Actions tab: "Run workflow".
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Use the newest Xcode on the runner
+        run: |
+          XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Build the web app
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx vite build
+        env:
+          BASE_PATH: ./
+
+      - name: Add the iOS shell
+        run: |
+          npm install --no-save @capacitor/core@8.6.0 @capacitor/cli@8.6.0 @capacitor/ios@8.6.0
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "app.foodchecker.test",
+            "appName": "FoodChecker",
+            "webDir": "dist",
+            "backgroundColor": "#f6f5f1",
+            "ios": { "contentInset": "never", "scrollEnabled": true }
+          }
+          EOF
+          npx cap add ios
+          npx cap sync ios
+
+      - name: Name, permissions, icon and launch screen
+        run: |
+          PL=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName FoodChecker" $PL || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string FoodChecker" $PL
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'FoodChecker uses the camera to photograph meals and scan barcodes.'" $PL
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryUsageDescription string 'FoodChecker reads the photo you pick to work out what you ate.'" $PL
+          /usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryAddUsageDescription string 'FoodChecker can save your day summary image to Photos.'" $PL
+          /usr/libexec/PlistBuddy -c "Add :UIStatusBarStyle string UIStatusBarStyleDefault" $PL || true
+          # App icon: our 512 px icon scaled to every size in the icon set.
+          for f in ios/App/App/Assets.xcassets/AppIcon.appiconset/*.png; do
+            sips -z 1024 1024 public/icon-512.png --out "$f" >/dev/null
+          done
+          # Launch screen: plain app background instead of the Capacitor logo (the app shows its own splash).
+          python3 - <<'EOF'
+          import glob, struct, zlib
+          def png(path, w, h, rgb):
+              row = b"\x00" + bytes(rgb) * w
+              raw = zlib.compress(row * h, 9)
+              chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+              open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", raw) + chunk(b"IEND", b""))
+          for p in glob.glob("ios/App/App/Assets.xcassets/Splash.imageset/*.png"):
+              png(p, 64, 64, (0xf6, 0xf5, 0xf1))
+          EOF
+
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          cd ios/App
+          if [ -d App.xcworkspace ]; then TARGET="-workspace App.xcworkspace"; else TARGET="-project App.xcodeproj"; fi
+          xcodebuild $TARGET -scheme App -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -30
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry ../../FoodChecker.ipa Payload
+          ls -la ../../FoodChecker.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FoodChecker-ipa
+          path: FoodChecker.ipa
+          retention-days: 30
