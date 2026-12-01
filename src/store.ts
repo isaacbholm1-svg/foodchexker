@@ -278,7 +278,8 @@ export function toggleFavorite(f: Favorite): boolean {
 
 // ---------- achievements already shown ----------
 export function seenBadges(): Set<string> {
-  return new Set(read<string[]>(BADGES_KEY, []));
+  const v = read<unknown>(BADGES_KEY, []);
+  return new Set(Array.isArray(v) ? (v as string[]) : []);
 }
 export function markBadgesSeen(ids: Iterable<string>): void {
   write(BADGES_KEY, [...new Set([...seenBadges(), ...ids])]);

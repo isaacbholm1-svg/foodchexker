@@ -1336,3 +1336,7 @@ input[type="search"] { width: 100%; border: 1px solid var(--line); background: v
 .meal-name-row input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .meal-name-row .meal-emoji-in { flex: 0 0 56px; text-align: center; }
 .macro-head { gap: 6px; }
+dialog.sheet:focus { outline: none; }
+.glass-size-btn { background: none; border: 0; padding: 4px 0; text-align: left; }
+.glass-sizes { margin-top: 6px; }
+.glass-sizes .seg { width: 100%; }
